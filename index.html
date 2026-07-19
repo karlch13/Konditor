@@ -167,13 +167,16 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 190px;
+  width: 240px;
+}
+#qrTarget {
+  line-height: 0;
 }
 #qrTarget canvas,
 #qrTarget img {
   display: block !important;
-  width: 152px !important;
-  height: 152px !important;
+  width: 100% !important;
+  height: auto !important;
 }
 .pass-serial {
   font-size: .72rem; font-weight: 600; letter-spacing: .08em;
@@ -470,8 +473,8 @@ async function generate(){
     if(passData.barcode){
       new QRCode(qrTarget,{
         text:           passData.barcode,
-        width:          152,
-        height:         152,
+        width:          208,
+        height:         208,
         colorDark:      "#000000",
         colorLight:     "#ffffff",
         correctLevel:   QRCode.CorrectLevel.M,
