@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Konditor · Brownie Points</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --plum:     #6B3460;
+  --plum-dk:  #3E1D35;
+  --plum-lt:  #8B4A80;
+  --ground:   #1a0f17;
+  --ink:      #f5f0f4;
+  --muted:    rgba(255,255,255,0.5);
+  --gold:     #C8A96E;
+}
+
+body {
+  background: var(--ground);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px 48px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+}
+
+/* ── Generate button ─────────────────────────────── */
+#genWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  transition: opacity .3s;
+}
+#genWrap.hidden { opacity: 0; pointer-events: none; }
+
+.gen-btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  background: var(--plum); color: #fff; border: none;
+  border-radius: 50px; padding: 15px 36px;
+  font-size: 1rem; font-weight: 600; letter-spacing: .02em;
+  cursor: pointer; transition: background .2s, transform .12s;
+  box-shadow: 0 6px 28px rgba(107,52,96,.55);
+}
+.gen-btn:hover  { background: var(--plum-lt); }
+.gen-btn:active { transform: scale(.97); }
+.gen-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.spin {
+  width: 18px; height: 18px;
+  border: 2.5px solid rgba(255,255,255,.3);
+  border-top-color: #fff; border-radius: 50%;
+  animation: spin .65s linear infinite; display: none;
+}
+.gen-btn.loading .spin { display: block; }
+.gen-btn.loading .lbl  { opacity: .7; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.status-msg {
+  font-size: .8rem; color: var(--muted);
+  min-height: 18px; text-align: center; letter-spacing: .02em;
+}
+
+/* ── Pass card — pixel-matched to the screenshot ── */
+.pass-wrap {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  max-width: 380px;
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: 0 32px 80px rgba(0,0,0,.7);
+  animation: rise .45s cubic-bezier(.22,.68,0,1.15) both;
+}
+.pass-wrap.show { display: flex; }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(28px) scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* header bar */
+.pass-header {
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+.pass-logo-wrap {
+  display: flex; align-items: center; gap: 10px;
+}
+.pass-logo {
+  width: 44px; height: 44px;
+  border: 1px solid #eee; border-radius: 6px;
+  object-fit: contain; display: block;
+}
+.pass-logo-ph {
+  width: 44px; height: 44px;
+  background: var(--plum); border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem; font-weight: 800; color: #fff;
+  font-family: Georgia, serif;
+}
+.pass-title {
+  font-size: .95rem; font-weight: 700; color: #1a1a1a;
+  letter-spacing: -.01em;
+}
+.pass-hey {
+  text-align: right; line-height: 1.2;
+}
+.pass-hey-label {
+  font-size: .62rem; font-weight: 600; letter-spacing: .12em;
+  text-transform: uppercase; color: #999;
+}
+.pass-hey-name {
+  font-size: 1.1rem; font-weight: 700; color: #1a1a1a;
+  letter-spacing: -.01em;
+}
+
+/* strip image */
+.pass-strip {
+  width: 100%; height: 160px;
+  object-fit: cover; object-position: center 30%;
+  display: block; background: var(--plum-dk);
+}
+.pass-strip-ph {
+  width: 100%; height: 160px;
+  background: linear-gradient(180deg, var(--plum-lt) 0%, var(--plum-dk) 100%);
+}
+
+/* body */
+.pass-body {
+  background: var(--plum);
+  padding: 20px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.pass-points-block {}
+.pass-points-label {
+  font-size: .68rem; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 4px;
+}
+.pass-points-value {
+  font-size: 3.4rem; font-weight: 300; color: #fff;
+  letter-spacing: -.03em; line-height: 1;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+
+/* QR section */
+.pass-qr-section {
+  display: flex;
+  justify-content: center;
+}
+.pass-qr-box {
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 190px;
+}
+#qrTarget canvas,
+#qrTarget img {
+  display: block !important;
+  width: 152px !important;
+  height: 152px !important;
+}
+.pass-serial {
+  font-size: .72rem; font-weight: 600; letter-spacing: .08em;
+  color: #333; text-align: center; font-family: monospace;
+}
+
+/* ── Wallet button ──────────────────────────────── */
+.wallet-wrap {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  width: 100%;
+  max-width: 380px;
+}
+.wallet-wrap.show { display: flex; }
+
+.wallet-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: #000; color: #fff; border: none;
+  border-radius: 8px; padding: 13px 28px;
+  font-size: .9rem; font-weight: 500;
+  cursor: pointer; text-decoration: none;
+  transition: background .2s, transform .12s;
+  box-shadow: 0 4px 16px rgba(0,0,0,.5);
+  letter-spacing: .01em;
+}
+.wallet-btn:hover  { background: #222; }
+.wallet-btn:active { transform: scale(.97); }
+.wallet-btn svg    { flex-shrink: 0; }
+
+.new-btn {
+  background: none; border: 1px solid rgba(255,255,255,.2);
+  color: rgba(255,255,255,.6); border-radius: 50px;
+  padding: 9px 22px; font-size: .78rem; cursor: pointer;
+  transition: border-color .2s, color .2s;
+  letter-spacing: .03em;
+}
+.new-btn:hover { border-color: rgba(255,255,255,.5); color: #fff; }
+
+/* ── Error ──────────────────────────────────────── */
+.err {
+  margin-top: 20px; padding: 12px 18px;
+  background: rgba(180,40,40,.15); border: 1px solid rgba(200,80,80,.3);
+  border-radius: 10px; color: #ff9090;
+  font-size: .82rem; max-width: 380px; display: none; text-align: center;
+}
+.err.show { display: block; }
+</style>
+</head>
+<body>
+
+<!-- Generate button -->
+<div id="genWrap">
+  <button class="gen-btn" id="genBtn">
+    <div class="spin"></div>
+    <span class="lbl">Generate pass</span>
+  </button>
+  <div class="status-msg" id="statusMsg"></div>
+</div>
+
+<!-- Pass card -->
+<div class="pass-wrap" id="passWrap">
+
+  <!-- Header -->
+  <div class="pass-header">
+    <div class="pass-logo-wrap">
+      <div id="logoSlot">
+        <div class="pass-logo-ph">K</div>
+      </div>
+      <span class="pass-title">My Brownie Points</span>
+    </div>
+    <div class="pass-hey">
+      <div class="pass-hey-label">HEY</div>
+      <div class="pass-hey-name" id="heyName">—</div>
+    </div>
+  </div>
+
+  <!-- Strip image -->
+  <div id="stripSlot"><div class="pass-strip-ph"></div></div>
+
+  <!-- Body -->
+  <div class="pass-body">
+    <div class="pass-points-block">
+      <div class="pass-points-label">Brownie Points</div>
+      <div class="pass-points-value" id="pointsVal">—</div>
+    </div>
+
+    <div class="pass-qr-section">
+      <div class="pass-qr-box">
+        <div id="qrTarget"></div>
+        <div class="pass-serial" id="serialVal"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Wallet + new pass buttons -->
+<div class="wallet-wrap" id="walletWrap">
+  <a class="wallet-btn" id="walletLink" href="#" target="_blank" rel="noopener">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
+      <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
+    </svg>
+    Add to Apple Wallet
+  </a>
+  <button class="new-btn" id="newBtn">Generate another</button>
+</div>
+
+<div class="err" id="errBox"></div>
+
+<script>
+const FORM_UUID    = "60d00cde-0c17-4437-8aa4-528bea7d51e7";
+const SUBMIT_URL   = `https://api.leat.com/api/v1/forms/${FORM_UUID}/public/submit`;
+const PASS_URL     = "https://api.piggy.nl/api/v1/contacts-portal/wallet-passes/loyalty/apple";
+
+// Two-phase timing: wait flat seconds after registration, then poll
+const INITIAL_WAIT  = 12;   // seconds to wait after register before first poll
+const POLL_RETRIES  = 10;   // max poll attempts
+const POLL_INTERVAL = 4000; // ms between polls
+
+const LOCATIONS = ["cups","konditor_cornwall_road","konditor_cullum_street","konditor_grays_inn_road","konditor_joiner_street","konditor_online"];
+const EMAIL_DOMAINS = ([...Array(45)].map(()=>"gmail.com")).concat(
+  [...Array(12)].map(()=>"hotmail.co.uk"),
+  [...Array(8)].map(()=>"hotmail.com"),
+  [...Array(8)].map(()=>"outlook.com"),
+  [...Array(6)].map(()=>"yahoo.co.uk"),
+  [...Array(5)].map(()=>"icloud.com"),
+  [...Array(4)].map(()=>"live.co.uk"),
+  [...Array(3)].map(()=>"me.com")
+);
+const FIRST = ["Oliver","George","Harry","Jack","Charlie","James","Noah","Alfie","Freddie","Isla","Poppy","Ava","Amelia","Olivia","Emily","Lily","Sophie","Ella","Grace","Thomas","William","Henry","Edward","Samuel","Liam","Ethan","Lucas","Leo","Oscar","Emma","Mia","Chloe","Zoe","Hannah","Charlotte","Isabella","Daisy","Ruby","Esme","Daniel","Matthew","Joshua","Benjamin","Finn","Ted","Rory","Maisie","Evie","Alice","Florence","Rosie","Phoebe","Eleanor","Matilda"];
+const LAST  = ["Smith","Jones","Williams","Taylor","Brown","Davies","Evans","Wilson","Thomas","Roberts","Johnson","Walker","Wright","Thompson","White","Hughes","Edwards","Green","Hall","Wood","Harris","Martin","Jackson","Clarke","Lewis","Robinson","Lee","Scott","Young","Hill","Moore","King","Baker","Mitchell","Phillips","Campbell","Turner","Morgan","Cook","Rogers"];
+
+function rnd(a){ return a[Math.floor(Math.random()*a.length)]; }
+function rndInt(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+function gauss(m,s){ let u=0,v=0; while(!u)u=Math.random(); while(!v)v=Math.random(); return m+s*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+function makePerson(){
+  const first = rnd(FIRST), last = rnd(LAST);
+  const f = first.toLowerCase(), l = last.toLowerCase();
+  const domain = rnd(EMAIL_DOMAINS);
+  const styles = [()=>`${f}.${l}`,()=>`${f}${l}`,()=>`${f[0]}${l}`,()=>`${f}${rndInt(1,99)}`,()=>`${f}.${l[0]}`];
+  const ws = [35,25,20,12,8]; let r=Math.random()*100,si=0; for(;si<ws.length;si++){r-=ws[si];if(r<=0)break;}
+  let local = styles[si]();
+  if(Math.random()<.15) local += rndInt(70,99);
+  const age = Math.max(18,Math.min(70,Math.round(gauss(32,12))));
+  const yr  = new Date().getFullYear()-age;
+  const mo  = String(rndInt(1,12)).padStart(2,"0");
+  const dy  = String(rndInt(1,28)).padStart(2,"0");
+  return { firstname:first, last_name:last, email:`${local}@${domain}`,
+           birthdate:`${yr}-${mo}-${dy}`, "sign-up_location":rnd(LOCATIONS) };
+}
+
+async function ab2b64(buf){
+  return new Promise(res=>{
+    const r=new FileReader();
+    r.onload=e=>res(e.target.result.split(",")[1]);
+    r.readAsDataURL(new Blob([buf]));
+  });
+}
+
+async function parsePkpass(buf){
+  const zip = await JSZip.loadAsync(buf);
+  const out = { fields:[], barcode:null, serial:null, logoUri:null, stripUri:null, walletUrl:null };
+  for(const [name,file] of Object.entries(zip.files)){
+    if(name==="pass.json"){
+      const pj = JSON.parse(await file.async("string"));
+      out.serial = pj.serialNumber;
+      const bc = pj.barcodes||(pj.barcode?[pj.barcode]:[]);
+      if(bc.length) out.barcode = bc[0].message;
+      for(const style of ["storeCard","generic","coupon","eventTicket","boardingPass"]){
+        if(pj[style]){
+          for(const g of ["primaryFields","secondaryFields","auxiliaryFields","backFields"])
+            for(const f of (pj[style][g]||[]))
+              out.fields.push({key:f.key,label:f.label,value:f.value,group:g});
+          break;
+        }
+      }
+    }
+    if(/^logo(@2x)?\.png$/.test(name)){
+      const b64=await ab2b64(await file.async("arraybuffer"));
+      if(name.includes("2x")||!out.logoUri) out.logoUri="data:image/png;base64,"+b64;
+    }
+    if(/^strip(@2x)?\.png$/.test(name)){
+      const b64=await ab2b64(await file.async("arraybuffer"));
+      if(name.includes("2x")||!out.stripUri) out.stripUri="data:image/png;base64,"+b64;
+    }
+  }
+  return out;
+}
+
+function getPoints(fields){
+  for(const f of fields){
+    if(/point|brownie|balance|credit/i.test((f.key||"")+" "+(f.label||""))){
+      const n=parseFloat(String(f.value));
+      if(!isNaN(n)) return n;
+    }
+  }
+  return null;
+}
+
+function setStatus(t){ document.getElementById("statusMsg").textContent=t; }
+
+async function generate(){
+  const btn      = document.getElementById("genBtn");
+  const passWrap = document.getElementById("passWrap");
+  const walletWrap = document.getElementById("walletWrap");
+  const errBox   = document.getElementById("errBox");
+  const genWrap  = document.getElementById("genWrap");
+
+  btn.classList.add("loading"); btn.disabled=true;
+  passWrap.classList.remove("show");
+  walletWrap.classList.remove("show");
+  errBox.classList.remove("show");
+  setStatus("Registering…");
+
+  try {
+    const person  = makePerson();
+    const payload = new FormData();
+    for(const [k,v] of Object.entries(person))
+      if(k!=="last_name") payload.append(k,v);
+
+    // ── Phase 1: register ─────────────────────────────────────────
+    const regResp = await fetch(SUBMIT_URL,{
+      method:"POST",
+      headers:{
+        "authorization":"Bearer null",
+        "accept":"application/json, text/plain, */*",
+        "origin":"https://forms.piggy.eu",
+        "referer":"https://forms.piggy.eu/",
+      },
+      body:payload,
+    });
+    if(!regResp.ok) throw new Error(`Registration failed: ${regResp.status}`);
+    const body = await regResp.json();
+    const walletUrl = body?.data?.contact?.add_to_wallet_url;
+    if(!walletUrl) throw new Error("No wallet URL returned");
+    const uuid = new URL(walletUrl).searchParams.get("uuid");
+    if(!uuid) throw new Error("No UUID in wallet URL");
+
+    // Apple Wallet download URL (direct .pkpass link)
+    const applePassUrl = `${PASS_URL}?uuid=${uuid}`;
+
+    // ── Phase 2: wait then poll ───────────────────────────────────
+    for(let s=INITIAL_WAIT; s>0; s--){
+      setStatus(`Waiting for points to be credited… ${s}s`);
+      await sleep(1000);
+    }
+
+    let passData = null;
+    for(let attempt=1; attempt<=POLL_RETRIES; attempt++){
+      setStatus(`Checking pass… (${attempt}/${POLL_RETRIES})`);
+      const pr = await fetch(applePassUrl,{
+        headers:{
+          "accept":"application/vnd.apple.pkpass, */*",
+          "referer":"https://love-baked-in-ltd.app.piggy.eu/",
+        }
+      });
+      if(!pr.ok) throw new Error(`Pass download failed: ${pr.status}`);
+      const buf = await pr.arrayBuffer();
+      passData  = await parsePkpass(buf);
+      const pts = getPoints(passData.fields);
+      if(pts!==null && pts>0) break;
+      if(attempt<POLL_RETRIES) await sleep(POLL_INTERVAL);
+    }
+
+    const points = getPoints(passData.fields);
+    setStatus("");
+
+    // ── Render pass ───────────────────────────────────────────────
+    // Logo
+    const logoSlot = document.getElementById("logoSlot");
+    if(passData.logoUri){
+      logoSlot.innerHTML=`<img class="pass-logo" src="${passData.logoUri}" alt="Konditor"/>`;
+    }
+
+    // Strip
+    const stripSlot = document.getElementById("stripSlot");
+    if(passData.stripUri){
+      stripSlot.innerHTML=`<img class="pass-strip" src="${passData.stripUri}" alt=""/>`;
+    }
+
+    // Hey name — just first name like the real pass
+    document.getElementById("heyName").textContent = person.firstname;
+
+    // Points
+    document.getElementById("pointsVal").textContent = points!==null ? Math.round(points) : "—";
+
+    // QR code
+    const qrTarget = document.getElementById("qrTarget");
+    qrTarget.innerHTML = "";
+    if(passData.barcode){
+      new QRCode(qrTarget,{
+        text:           passData.barcode,
+        width:          152,
+        height:         152,
+        colorDark:      "#000000",
+        colorLight:     "#ffffff",
+        correctLevel:   QRCode.CorrectLevel.M,
+      });
+    }
+
+    // Serial (shown beneath QR like the real pass)
+    const serial = passData.serial || passData.barcode || "";
+    document.getElementById("serialVal").textContent = serial.slice(0,12).toUpperCase();
+
+    // Apple Wallet link
+    document.getElementById("walletLink").href = applePassUrl;
+
+    passWrap.classList.add("show");
+    walletWrap.classList.add("show");
+
+    // Hide generate button once pass is showing
+    genWrap.classList.add("hidden");
+
+  } catch(e){
+    setStatus("");
+    const isCors = e.message.includes("fetch")||e.message.includes("Failed")||e.message.includes("NetworkError");
+    errBox.textContent = isCors
+      ? "Request blocked — run via a local server: npx serve . then open localhost:3000"
+      : e.message;
+    errBox.classList.add("show");
+    btn.classList.remove("loading"); btn.disabled=false;
+  }
+}
+
+document.getElementById("genBtn").addEventListener("click", generate);
+document.getElementById("newBtn").addEventListener("click", ()=>{
+  document.getElementById("passWrap").classList.remove("show");
+  document.getElementById("walletWrap").classList.remove("show");
+  document.getElementById("genWrap").classList.remove("hidden");
+  document.getElementById("errBox").classList.remove("show");
+  document.getElementById("statusMsg").textContent="";
+  document.getElementById("genBtn").classList.remove("loading");
+  document.getElementById("genBtn").disabled=false;
+});
+</script>
+</body>
+</html>
